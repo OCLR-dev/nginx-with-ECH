@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
-# Build nginx.org EL9 RPMs with a private, statically linked OpenSSL 4.x.
+# Build nginx.org EL9/EL10 RPMs with a private, statically linked OpenSSL 4.x.
 set -Eeuo pipefail
 umask 022
 trap 'printf "ERROR: line %s (exit %s)\n" "$LINENO" "$?" >&2' ERR
 
-NGINX_VERSION=${NGINX_VERSION:-1.30.8}
-OPENSSL_VERSION=${OPENSSL_VERSION:-4.0.3}
-UPSTREAM_RELEASE=${UPSTREAM_RELEASE:-1}
-BUILD_REVISION=${BUILD_REVISION:-1}
 OUTPUT_DIR=${OUTPUT_DIR:-"$PWD/dist"}
 INSTALL_DEPS=0
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/lib/versions.sh"
 
 usage() {
     cat <<'EOF'
@@ -18,7 +15,7 @@ Usage: bash build.sh [--install-deps] [--help]
 Environment overrides: NGINX_VERSION, OPENSSL_VERSION, UPSTREAM_RELEASE,
 BUILD_REVISION, OUTPUT_DIR, OPENSSL_SHA256 (optional independently verified hash),
 OPENSSL_SOURCE_FILE (local release archive), OPENSSL_SOURCE_URL (HTTPS override).
-Default: nginx 1.30.8, OpenSSL 4.0.3, EL9, release suffix .ech1.
+Default: nginx 1.30.8, OpenSSL 4.1.0, EL9/EL10, release suffix .ech1.
 Build only; never installs nginx, restarts services or changes TLS configuration.
 EOF
 }
@@ -51,7 +48,7 @@ s = '%global ech_openssl_version ' + version + '\n' + s
 # Extract inside the source tree immediately before %build, after upstream %prep.
 replace(r'^%build[ \t]*$', lambda m: 'tar -xzf %{SOURCE100}\n\n' + m[0])
 # Both the regular and debug binaries must use the same OpenSSL source.
-replace(r'^(\s*\./configure[ \t]+%\{BASE_CONFIGURE_ARGS\})(?=[ \t\\]|$)', lambda m: m[1] + ' --with-openssl=openssl-%{ech_openssl_version}', 2)
+replace(r'^(\s*\./configure[ \t]+%\{BASE_CONFIGURE_ARGS\})(?=[ \t\\]|$)', lambda m: m[1] + ' --with-openssl=openssl-%{ech_openssl_version} --with-openssl-opt=no-tests', 2)
 # RPM copies the relative license file out of the build directory.
 replace(r'^%files[ \t]*$', lambda m: m[0] + '\n%license openssl-%{ech_openssl_version}/LICENSE.txt')
 path.write_text(s)
@@ -78,9 +75,9 @@ done
 [[ $(uname -m) == x86_64 || $(uname -m) == aarch64 ]] || die 'Only x86_64 and aarch64 are targeted'
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/lib/build-platform.sh"
-require_el9
+EL_MAJOR=$(el_major_version)
 if (( EUID == 0 )); then
-    printf 'WARNING: building as root; a disposable EL9 build VM/container or non-root user is recommended.\n' >&2
+    printf 'WARNING: building as root; a disposable EL build VM/container or non-root user is recommended.\n' >&2
     SUDO=()
 else
     SUDO=(sudo)
@@ -101,10 +98,10 @@ log "Build workspace: $TOPDIR"
 log "Nginx release: $NGINX_VERSION; OpenSSL release: $OPENSSL_VERSION"
 fetch() { curl --proto '=https' --proto-redir '=https' --http1.1 --fail --show-error --location --connect-timeout 30 --retry 2 --retry-connrefused -o "$2.part" "$1" && mv "$2.part" "$2"; }
 
-SRPM_NAME="nginx-${NGINX_VERSION}-${UPSTREAM_RELEASE}.el9.ngx.src.rpm"
+SRPM_NAME="nginx-${NGINX_VERSION}-${UPSTREAM_RELEASE}.el${EL_MAJOR}.ngx.src.rpm"
 SRPM="$TOPDIR/$SRPM_NAME"
 log 'Downloading and verifying official nginx SRPM'
-fetch "https://nginx.org/packages/rhel/9/SRPMS/$SRPM_NAME" "$SRPM"
+fetch "https://nginx.org/packages/rhel/$EL_MAJOR/SRPMS/$SRPM_NAME" "$SRPM"
 # A digest-only RPM check is insufficient. Require a valid signature from a key
 # already trusted in the local RPM database; never silently import a remote key.
 SIG=$(LC_ALL=C rpmkeys --checksig --verbose "$SRPM") || die 'SRPM signature verification failed; import the verified nginx.org signing key first'
@@ -126,7 +123,7 @@ if ((INSTALL_DEPS)); then
     "${SUDO[@]}" dnf builddep -y "$SPEC"
 fi
 log 'Building binary and source RPMs'
-rpmbuild --define "_topdir $TOPDIR" --define 'dist .el9' -ba "$SPEC" 2>&1 | tee "$TOPDIR/build.log"
+rpmbuild --define "_topdir $TOPDIR" --define "dist .el$EL_MAJOR" -ba "$SPEC" 2>&1 | tee "$TOPDIR/build.log"
 
 log 'Verifying packaged nginx and nginx-debug binaries'
 mapfile -t packages < <(find "$TOPDIR/RPMS" -type f -name "nginx-${NGINX_VERSION}-*.rpm")
@@ -149,7 +146,7 @@ for name in nginx nginx-debug; do
     LC_ALL=C grep -aq 'ssl_ech_file' "$binary" || die "$name missing ECH directive"
 done
 rpm -qp --provides "$PACKAGE" | grep -F "bundled(openssl) = $OPENSSL_VERSION"
-DEST="$OUTPUT_DIR/nginx-${NGINX_VERSION}-openssl-${OPENSSL_VERSION}-ech${BUILD_REVISION}-$(uname -m)"
+DEST="$OUTPUT_DIR/nginx-${NGINX_VERSION}-openssl-${OPENSSL_VERSION}-ech${BUILD_REVISION}-el${EL_MAJOR}-$(uname -m)"
 [[ ! -e $DEST ]] || die "Output already exists: $DEST (increment BUILD_REVISION or change OUTPUT_DIR)"
 mkdir "$DEST"
 find "$TOPDIR/RPMS" "$TOPDIR/SRPMS" -type f -name '*.rpm' -exec cp -t "$DEST" -- {} +

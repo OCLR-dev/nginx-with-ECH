@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Build an isolated OpenSSL 4.x CLI RPM for EL9.
+# Build an isolated OpenSSL 4.x CLI RPM for EL9/EL10.
 set -Eeuo pipefail
 umask 022
-SSL_VERSION=${OPENSSL_VERSION:-4.0.3}
-REVISION=${BUILD_REVISION:-1}
 OUTPUT=${OUTPUT_DIR:-"$PWD/dist"}
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/lib/versions.sh"
+SSL_VERSION=$OPENSSL_VERSION
+REVISION=$BUILD_REVISION
 INSTALL_DEPS=0
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 while (($#)); do
@@ -24,7 +25,7 @@ done
 ARCH=$(uname -m)
 [[ $ARCH == x86_64 || $ARCH == aarch64 ]] || die 'Unsupported architecture'
 source "$SCRIPT_DIR/lib/build-platform.sh"
-require_el9
+EL_MAJOR=$(el_major_version)
 SUDO=()
 if ((EUID != 0)); then SUDO=(sudo); else echo 'Warning: prefer a disposable build host or non-root builder' >&2; fi
 if ((INSTALL_DEPS)); then
@@ -35,7 +36,7 @@ for cmd in rpmbuild rpm rpm2cpio cpio readelf curl sha256sum grep; do
 done
 mkdir -p "$OUTPUT"
 OUTPUT=$(cd "$OUTPUT" && pwd -P)
-DEST="$OUTPUT/nginx-ech-tools-$SSL_VERSION-ech$REVISION-$ARCH"
+DEST="$OUTPUT/nginx-ech-tools-$SSL_VERSION-ech$REVISION-el$EL_MAJOR-$ARCH"
 [[ ! -e $DEST ]] || die "Output exists: $DEST"
 TOP=$(mktemp -d "$OUTPUT/.openssl-rpmbuild.XXXXXXXX")
 mkdir -p "$TOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
@@ -50,7 +51,7 @@ sed -e "s/@VERSION@/$SSL_VERSION/g" -e "s/@REVISION@/$REVISION/g" "$SCRIPT_DIR/r
 if ((INSTALL_DEPS)); then
     "${SUDO[@]}" dnf builddep -y "$SPEC"
 fi
-rpmbuild --define "_topdir $TOP" --define 'dist .el9' -ba "$SPEC" 2>&1 | tee "$TOP/build.log"
+rpmbuild --define "_topdir $TOP" --define "dist .el$EL_MAJOR" -ba "$SPEC" 2>&1 | tee "$TOP/build.log"
 mapfile -t packages < <(find "$TOP/RPMS" -type f -name "nginx-ech-tools-$SSL_VERSION-*.rpm")
 [[ ${#packages[@]} == 1 ]] || die 'Expected one main binary RPM'
 PKG=${packages[0]}

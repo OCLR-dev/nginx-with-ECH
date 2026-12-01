@@ -8,7 +8,9 @@ download_openssl_source() {
     url="https://github.com/openssl/openssl/releases/download/openssl-$version/$name"
     mirror="https://downloads.sourceforge.net/project/openssl-project.mirror/openssl-$version/$name"
     if [[ -z $hash ]]; then
-        if [[ $version == 4.0.3 ]]; then
+        if [[ $version == 4.1.0 ]]; then
+            hash=50c17baf54cb008f6ce42d50deb4b28050a1aad711636cabd4b241c7e90cc2fd
+        elif [[ $version == 4.0.3 ]]; then
             hash=325b5c806167c13b40b1ffeadfe0248197c00eccc4cf123ec1e28d2d2fd216d9
         else
             # Never trust an alternate mirror's own checksum as the reference.

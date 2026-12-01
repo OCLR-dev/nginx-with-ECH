@@ -14,7 +14,11 @@ VERSION="9.7 (Blue Onyx)"
 OS
 VERSION=4.0.3
 SSL_VERSION=4.0.3
-require_el9 "$tmp/os-release"
+[[ $(el_major_version "$tmp/os-release") == 9 ]]
+printf 'ID=rocky\nVERSION_ID=10.1\n' > "$tmp/os-release"
+[[ $(el_major_version "$tmp/os-release") == 10 ]]
+printf 'ID=rocky\nVERSION_ID=8.10\n' > "$tmp/os-release"
+if (el_major_version "$tmp/os-release"); then exit 1; fi
 [[ $VERSION == 4.0.3 && $SSL_VERSION == 4.0.3 ]]
 printf 'fixture release archive' > "$tmp/source"
 export OPENSSL_SHA256
