@@ -33,6 +33,7 @@ bash build.sh --help >/dev/null
 bash build.sh --patch-spec "$work/nginx.spec"
 grep -Fx 'Release: %{base_release}.ech1' "$work/nginx.spec"
 grep -Fx '%global ech_openssl_version 4.1.0' "$work/nginx.spec"
+grep -Fx 'touch -r objs/Makefile openssl-%{ech_openssl_version}/.openssl/include/openssl/ssl.h' "$work/nginx.spec"
 grep -Fx 'Provides: bundled(openssl) = %{ech_openssl_version}' "$work/nginx.spec"
 grep -Fx '%license openssl-%{ech_openssl_version}/LICENSE.txt' "$work/nginx.spec"
 [[ $(grep -Fc -- '--with-openssl=openssl-%{ech_openssl_version} --with-openssl-opt=no-tests' "$work/nginx.spec") == 2 ]]

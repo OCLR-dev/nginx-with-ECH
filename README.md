@@ -37,7 +37,7 @@ auto-generated source archive for the official release tarball.
 
 Every six hours GitHub Actions checks the nginx.org stable source RPM indexes for EL9 and EL10. It selects the newest nginx version and upstream package revision available for both. The release tag also records the pinned OpenSSL version and local build revision. Scheduled runs skip versions already published.
 
-The workflow builds nginx in Rocky Linux 9 and 10 containers on native x86_64 and aarch64 runners. Once all four builds pass the packaged-binary checks, it publishes the unsigned binary RPMs, one SRPM per EL version, and a combined `SHA256SUMS` file. Download the RPM matching your OS major version and architecture from [GitHub Releases](https://github.com/PhoenixEmik/nginx-with-ECH/releases). To verify one download, place it alongside the manifest and run `sha256sum --ignore-missing -c SHA256SUMS`.
+The workflow builds nginx in Rocky Linux 9 and 10 containers on native x86_64 and aarch64 runners. Once all four builds pass the packaged-binary checks, it publishes the unsigned binary RPMs, one SRPM per EL version, and a combined `SHA256SUMS` file. Download the RPM matching your OS major version and architecture from [GitHub Releases](https://github.com/OCLR-dev/nginx-with-ECH/releases). To verify one download, place it alongside the manifest and run `sha256sum --ignore-missing -c SHA256SUMS`.
 
 Pushes to `main` and manual runs on `main` also check for a release. Pull requests build and test the packages. Each build’s Actions artifact includes its spec, log, RPMs, and checksums.
 

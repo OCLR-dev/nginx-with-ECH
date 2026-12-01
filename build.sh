@@ -49,6 +49,10 @@ s = '%global ech_openssl_version ' + version + '\n' + s
 replace(r'^%build[ \t]*$', lambda m: 'tar -xzf %{SOURCE100}\n\n' + m[0])
 # Both the regular and debug binaries must use the same OpenSSL source.
 replace(r'^(\s*\./configure[ \t]+%\{BASE_CONFIGURE_ARGS\})(?=[ \t\\]|$)', lambda m: m[1] + ' --with-openssl=openssl-%{ech_openssl_version} --with-openssl-opt=no-tests', 2)
+# nginx uses the installed ssl.h as its OpenSSL build stamp. OpenSSL 4.1
+# preserves the header's source mtime, which can predate objs/Makefile.
+# Mark the completed build before make install starts passing RPM's DESTDIR.
+replace(r'^%install[ \t]*$', lambda m: 'touch -r objs/Makefile openssl-%{ech_openssl_version}/.openssl/include/openssl/ssl.h\n\n' + m[0])
 # RPM copies the relative license file out of the build directory.
 replace(r'^%files[ \t]*$', lambda m: m[0] + '\n%license openssl-%{ech_openssl_version}/LICENSE.txt')
 path.write_text(s)
