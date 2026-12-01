@@ -16,7 +16,22 @@ bash build.sh --install-deps
 
 The script downloads the official signed SRPM, verifies the OpenSSL archive checksum, patches both upstream configure invocations and builds the binary RPMs and SRPM. It preserves upstream packaging, including the main and debug binaries, and records `bundled(openssl)` and the additional license. It checks the linked OpenSSL version, absence of direct dynamic libssl/libcrypto dependencies, and presence of the ECH configuration directive before exporting packages, the spec, build log and SHA256SUMS.
 
-Both build scripts use HTTP/1.1 for source downloads to avoid HTTP/2 stream protocol errors on some networks, with a 30-second connection timeout and up to five retries for transfer errors. HTTPS and source integrity checks remain enabled.
+Both build scripts use HTTP/1.1, a 30-second connection timeout and up to two retries for transient errors. Permanent HTTP errors such as 400 are not repeatedly retried. OpenSSL downloads fall back from GitHub Releases to the SourceForge release mirror and must match the pinned or independently verified SHA-256. HTTPS certificate verification remains enabled.
+
+### Download troubleshooting
+
+If GitHub release downloads return HTTP 400 or HTTP/2 protocol errors, the scripts automatically try the mirror. To use a local release tarball instead (including one copied from another host):
+
+```sh
+OPENSSL_SOURCE_FILE=/path/to/openssl-4.0.3.tar.gz bash build-openssl.sh
+OPENSSL_SOURCE_FILE=/path/to/openssl-4.0.3.tar.gz bash build.sh
+```
+
+Alternatively set `OPENSSL_SOURCE_URL` to a trusted HTTPS release archive URL.
+The SHA-256 check is mandatory for all paths, including local files. For a
+non-default OpenSSL release, supply an independently verified `OPENSSL_SHA256`
+if GitHub's upstream checksum cannot be downloaded. Do not substitute a GitHub
+auto-generated source archive for the official release tarball.
 
 ## Build customization
 
@@ -151,6 +166,7 @@ trusted OpenSSL 4.x CLI. Do not run unreviewed scripts as root.
 ```sh
 bash tests/test-patch.sh
 bash tests/test-ech-tools.sh
+bash tests/test-openssl-source.sh
 ```
 
 Local tests cover Bash syntax, expected spec mutations, both configure invocations, version overrides and rejection of unexpected/already-patched specs. The ECH helper tests use a mock CLI and check key-file permissions, overwrite refusal and staged rotation. These are fixture tests, not an actual EL9 package build. A complete RPM build, installation, module compatibility and ECH handshake must still be tested on the target platform.

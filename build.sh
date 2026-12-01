@@ -10,12 +10,14 @@ UPSTREAM_RELEASE=${UPSTREAM_RELEASE:-1}
 BUILD_REVISION=${BUILD_REVISION:-1}
 OUTPUT_DIR=${OUTPUT_DIR:-"$PWD/dist"}
 INSTALL_DEPS=0
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
     cat <<'EOF'
 Usage: bash build.sh [--install-deps] [--help]
 Environment overrides: NGINX_VERSION, OPENSSL_VERSION, UPSTREAM_RELEASE,
-BUILD_REVISION, OUTPUT_DIR, OPENSSL_SHA256 (optional independently verified hash).
+BUILD_REVISION, OUTPUT_DIR, OPENSSL_SHA256 (optional independently verified hash),
+OPENSSL_SOURCE_FILE (local release archive), OPENSSL_SOURCE_URL (HTTPS override).
 Default: nginx 1.30.8, OpenSSL 4.0.3, EL9, release suffix .ech1.
 Build only; never installs nginx, restarts services or changes TLS configuration.
 EOF
@@ -96,7 +98,7 @@ OUTPUT_DIR=$(cd "$OUTPUT_DIR" && pwd -P)
 TOPDIR=$(mktemp -d "$OUTPUT_DIR/.rpmbuild.XXXXXXXX")
 mkdir -p "$TOPDIR"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 log "Build workspace: $TOPDIR"
-fetch() { curl --proto '=https' --proto-redir '=https' --http1.1 --fail --show-error --location --connect-timeout 30 --retry 5 --retry-all-errors -o "$2.part" "$1" && mv "$2.part" "$2"; }
+fetch() { curl --proto '=https' --proto-redir '=https' --http1.1 --fail --show-error --location --connect-timeout 30 --retry 2 --retry-connrefused -o "$2.part" "$1" && mv "$2.part" "$2"; }
 
 SRPM_NAME="nginx-${NGINX_VERSION}-${UPSTREAM_RELEASE}.el9.ngx.src.rpm"
 SRPM="$TOPDIR/$SRPM_NAME"
@@ -112,21 +114,9 @@ SPEC="$TOPDIR/SPECS/nginx.spec"
 [[ -f $SPEC ]] || die 'Missing upstream nginx.spec'
 cp "$SPEC" "$TOPDIR/nginx.spec.upstream"
 
-SSL_FILE="openssl-${OPENSSL_VERSION}.tar.gz"
-SSL_URL="https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/$SSL_FILE"
+source "$SCRIPT_DIR/lib/openssl-source.sh"
 log 'Downloading OpenSSL and validating SHA-256'
-fetch "$SSL_URL" "$TOPDIR/SOURCES/$SSL_FILE"
-if [[ -z ${OPENSSL_SHA256:-} ]]; then
-    # Pin the default release; for other versions use the published checksum.
-    if [[ $OPENSSL_VERSION == 4.0.3 ]]; then
-        OPENSSL_SHA256=325b5c806167c13b40b1ffeadfe0248197c00eccc4cf123ec1e28d2d2fd216d9
-    else
-        fetch "$SSL_URL.sha256" "$TOPDIR/openssl.sha256"
-        OPENSSL_SHA256=$(grep -Eo '[[:xdigit:]]{64}' "$TOPDIR/openssl.sha256" | head -n 1)
-    fi
-fi
-[[ $OPENSSL_SHA256 =~ ^[[:xdigit:]]{64}$ ]] || die 'Invalid OpenSSL SHA-256'
-printf '%s  %s\n' "$OPENSSL_SHA256" "$TOPDIR/SOURCES/$SSL_FILE" | sha256sum -c -
+download_openssl_source "$OPENSSL_VERSION" "$TOPDIR/SOURCES/openssl-$OPENSSL_VERSION.tar.gz"
 
 log 'Patching official RPM spec'
 patch_spec "$SPEC" "$OPENSSL_VERSION" "$BUILD_REVISION"

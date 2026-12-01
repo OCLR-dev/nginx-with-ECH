@@ -13,7 +13,7 @@ while (($#)); do
         --install-deps) INSTALL_DEPS=1;;
         --help|-h)
             echo 'Usage: bash build-openssl.sh [--install-deps]'
-            echo 'Overrides: OPENSSL_VERSION, BUILD_REVISION, OUTPUT_DIR, OPENSSL_SHA256.'
+            echo 'Overrides: OPENSSL_VERSION, BUILD_REVISION, OUTPUT_DIR, OPENSSL_SHA256, OPENSSL_SOURCE_FILE, OPENSSL_SOURCE_URL.'
             echo 'Builds nginx-ech-tools; never installs the resulting package.'
             exit 0;;
         *) die "Unknown argument: $1";;
@@ -40,21 +40,9 @@ DEST="$OUTPUT/nginx-ech-tools-$VERSION-ech$REVISION-$ARCH"
 TOP=$(mktemp -d "$OUTPUT/.openssl-rpmbuild.XXXXXXXX")
 mkdir -p "$TOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 echo "Build workspace: $TOP"
-fetch() { curl --proto '=https' --proto-redir '=https' --http1.1 --fail --show-error --location --connect-timeout 30 --retry 5 --retry-all-errors -o "$2.part" "$1" && mv "$2.part" "$2"; }
-ARCHIVE="openssl-$VERSION.tar.gz"
-URL="https://github.com/openssl/openssl/releases/download/openssl-$VERSION/$ARCHIVE"
-fetch "$URL" "$TOP/SOURCES/$ARCHIVE"
-HASH=${OPENSSL_SHA256:-}
-if [[ -z $HASH ]]; then
-    if [[ $VERSION == 4.0.3 ]]; then
-        HASH=325b5c806167c13b40b1ffeadfe0248197c00eccc4cf123ec1e28d2d2fd216d9
-    else
-        fetch "$URL.sha256" "$TOP/openssl.sha256"
-        HASH=$(grep -Eo '[[:xdigit:]]{64}' "$TOP/openssl.sha256")
-    fi
-fi
-[[ $HASH =~ ^[[:xdigit:]]{64}$ ]] || die 'Invalid SHA-256'
-printf '%s  %s\n' "$HASH" "$TOP/SOURCES/$ARCHIVE" | sha256sum -c -
+fetch() { curl --proto '=https' --proto-redir '=https' --http1.1 --fail --show-error --location --connect-timeout 30 --retry 2 --retry-connrefused -o "$2.part" "$1" && mv "$2.part" "$2"; }
+source "$SCRIPT_DIR/lib/openssl-source.sh"
+download_openssl_source "$VERSION" "$TOP/SOURCES/openssl-$VERSION.tar.gz"
 SPEC="$TOP/SPECS/nginx-ech-tools.spec"
 # Resolve version/revision into the spec so the SRPM is independently rebuildable.
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@REVISION@/$REVISION/g" "$SCRIPT_DIR/rpm/nginx-ech-tools.spec.in" > "$SPEC"
