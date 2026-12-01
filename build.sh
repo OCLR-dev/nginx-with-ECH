@@ -77,8 +77,8 @@ done
 [[ $UPSTREAM_RELEASE =~ ^[0-9]+$ && $BUILD_REVISION =~ ^[1-9][0-9]*$ ]] || die 'Invalid release number'
 [[ $(uname -m) == x86_64 || $(uname -m) == aarch64 ]] || die 'Only x86_64 and aarch64 are targeted'
 # shellcheck disable=SC1091
-source /etc/os-release
-[[ ${VERSION_ID%%.*} == 9 && ( ${ID:-} =~ ^(rocky|rhel|almalinux|centos|ol)$ ) ]] || die 'Build on an Enterprise Linux 9 host/container'
+source "$SCRIPT_DIR/lib/build-platform.sh"
+require_el9
 if (( EUID == 0 )); then
     printf 'WARNING: building as root; a disposable EL9 build VM/container or non-root user is recommended.\n' >&2
     SUDO=()
@@ -98,6 +98,7 @@ OUTPUT_DIR=$(cd "$OUTPUT_DIR" && pwd -P)
 TOPDIR=$(mktemp -d "$OUTPUT_DIR/.rpmbuild.XXXXXXXX")
 mkdir -p "$TOPDIR"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 log "Build workspace: $TOPDIR"
+log "Nginx release: $NGINX_VERSION; OpenSSL release: $OPENSSL_VERSION"
 fetch() { curl --proto '=https' --proto-redir '=https' --http1.1 --fail --show-error --location --connect-timeout 30 --retry 2 --retry-connrefused -o "$2.part" "$1" && mv "$2.part" "$2"; }
 
 SRPM_NAME="nginx-${NGINX_VERSION}-${UPSTREAM_RELEASE}.el9.ngx.src.rpm"

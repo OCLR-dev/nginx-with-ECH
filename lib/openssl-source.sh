@@ -3,7 +3,8 @@
 # Requires fetch() and die() from the calling build script.
 download_openssl_source() {
     local version=$1 dest=$2 hash=${OPENSSL_SHA256:-}
-    local name="openssl-$1.tar.gz" url mirror candidate checksum
+    [[ $version =~ ^4\.[0-9]+\.[0-9]+$ ]] || die "Invalid OpenSSL source version: $version"
+    local name="openssl-$version.tar.gz" url mirror candidate checksum
     url="https://github.com/openssl/openssl/releases/download/openssl-$version/$name"
     mirror="https://downloads.sourceforge.net/project/openssl-project.mirror/openssl-$version/$name"
     if [[ -z $hash ]]; then
@@ -13,7 +14,7 @@ download_openssl_source() {
             # Never trust an alternate mirror's own checksum as the reference.
             checksum="$dest.upstream.sha256"
             fetch "$url.sha256" "$checksum" ||
-                die 'Cannot obtain upstream SHA-256; supply independently verified OPENSSL_SHA256'
+                die "Cannot obtain upstream SHA-256 for OpenSSL $version; supply independently verified OPENSSL_SHA256"
             hash=$(grep -Eo '[[:xdigit:]]{64}' "$checksum") ||
                 die 'Invalid upstream checksum'
         fi
