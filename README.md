@@ -37,9 +37,9 @@ auto-generated source archive for the official release tarball.
 
 Every six hours GitHub Actions checks the nginx.org stable source RPM indexes for EL9 and EL10. It selects the newest nginx version and upstream package revision available for both. The release tag also records the pinned OpenSSL version and local build revision. Scheduled runs skip versions already published.
 
-The workflow builds nginx in Rocky Linux 9 and 10 containers on native x86_64 and aarch64 runners. Once all four builds pass the packaged-binary checks, it publishes the unsigned binary RPMs, one SRPM per EL version, and a combined `SHA256SUMS` file. Download the RPM matching your OS major version and architecture from [GitHub Releases](https://github.com/OCLR-dev/nginx-with-ECH/releases). To verify one download, place it alongside the manifest and run `sha256sum --ignore-missing -c SHA256SUMS`.
+The workflow builds nginx and the standalone OpenSSL CLI package (`nginx-ech-tools`) in Rocky Linux 9 and 10 containers on native x86_64 and aarch64 runners. Once all four builds pass the packaged-binary checks, it publishes the unsigned binary RPMs, one SRPM per package and EL version, and a combined `SHA256SUMS` file. Download the RPM matching your OS major version and architecture from [GitHub Releases](https://github.com/OCLR-dev/nginx-with-ECH/releases). To verify one download, place it alongside the manifest and run `sha256sum --ignore-missing -c SHA256SUMS`.
 
-Pushes to `main` and manual runs on `main` also check for a release. Pull requests build and test the packages. Each build’s Actions artifact includes its spec, log, RPMs, and checksums.
+Pushes to `main` and manual runs on `main` also check for a release. Pull requests build and test the packages. Each build’s Actions artifact contains a directory for each package with its spec, log, RPMs, and checksums.
 
 ## Build customization
 
@@ -53,11 +53,11 @@ NGINX_VERSION=1.30.7 OPENSSL_VERSION=4.1.0 BUILD_REVISION=1 \
 | `NGINX_VERSION` | `1.30.8` | Upstream nginx stable version |
 | `OPENSSL_VERSION` | `4.1.0` | OpenSSL 4.x release |
 | `UPSTREAM_RELEASE` | `1` | Official RPM release number |
-| `BUILD_REVISION` | `1` | Custom suffix `.ech1` |
+| `BUILD_REVISION` | `2` | Custom suffix `.ech2` |
 | `OUTPUT_DIR` | `$PWD/dist` | Output and retained build workspaces |
 | `OPENSSL_SHA256` | pinned for 4.1.0 | Optional independently verified checksum; other releases otherwise use upstream published SHA-256 |
 
-Expected main package: `nginx-1.30.8-1.el9.ngx.ech1.x86_64.rpm` (actual NEVRA depends on upstream packaging). To rebuild the same versions, use a new revision or output directory. The script rejects unexpected spec layouts instead of silently applying partial patches. It does not automatically rebuild separately packaged dynamic modules.
+Expected main package: `nginx-1.30.8-1.el9.ngx.ech2.x86_64.rpm` (actual NEVRA depends on upstream packaging). To rebuild the same versions, use a new revision or output directory. The script rejects unexpected spec layouts instead of silently applying partial patches. It does not automatically rebuild separately packaged dynamic modules.
 
 ## Installation and rollback (manual)
 
@@ -69,7 +69,7 @@ rpm -qa 'nginx*'
 nginx -T 2>&1 | grep load_module || true
 # Extract the new main RPM and test its binary against the existing config before installing.
 # Then, in a maintenance window (official RPM scriptlets may upgrade the running service):
-sudo dnf install ./dist/nginx-1.30.8-openssl-4.1.0-ech1-el9-x86_64/nginx-1.30.8-1.el9.ngx.ech1.x86_64.rpm
+sudo dnf install ./dist/nginx-1.30.8-openssl-4.1.0-ech2-el9-x86_64/nginx-1.30.8-1.el9.ngx.ech2.x86_64.rpm
 sudo nginx -t
 sudo systemctl restart nginx
 nginx -V 2>&1
@@ -84,7 +84,7 @@ Build a separate CLI package on EL9 or EL10 (EL9 installation example):
 
 ```sh
 bash build-openssl.sh --install-deps
-sudo dnf install ./dist/nginx-ech-tools-4.1.0-ech1-el9-$(uname -m)/nginx-ech-tools-4.1.0-1.el9.ech.$(uname -m).rpm
+sudo dnf install ./dist/nginx-ech-tools-4.1.0-ech2-el9-$(uname -m)/nginx-ech-tools-4.1.0-2.el9.ech.$(uname -m).rpm
 openssl-ech version
 openssl-ech ech -help
 openssl version

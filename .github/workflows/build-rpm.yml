@@ -87,22 +87,29 @@ jobs:
           echo '55385da31d198fa6a5012d40ae98ecb272a6c4e8fffffba94719ffd3e87de37a  /tmp/nginx_signing.key' | sha256sum --check
           rpmkeys --import /tmp/nginx_signing.key
 
-      - name: Build and verify RPMs
-        id: packages
+      - name: Build and verify nginx RPMs
         env:
           NGINX_VERSION: ${{ needs.upstream.outputs.version }}
           UPSTREAM_RELEASE: ${{ needs.upstream.outputs.revision }}
+        run: bash build.sh --install-deps
+
+      - name: Build and verify standalone OpenSSL CLI RPMs
+        run: bash build-openssl.sh --install-deps
+
+      - name: Collect verified packages
         run: |
-          bash build.sh --install-deps
-          cd dist/nginx-*/
-          sha256sum -c SHA256SUMS
-          echo "directory=$PWD" >> "$GITHUB_OUTPUT"
+          mkdir artifacts
+          mv dist/nginx-[0-9]*/ artifacts/nginx
+          mv dist/nginx-ech-tools-*/ artifacts/nginx-ech-tools
+          for dir in artifacts/*; do
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+          done
 
       - name: Upload RPMs and build records
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nginx-ech-el${{ matrix.el }}-${{ matrix.arch }}
-          path: ${{ steps.packages.outputs.directory }}
+          path: artifacts/
           if-no-files-found: error
           compression-level: 0
 
@@ -122,11 +129,13 @@ jobs:
           mkdir release
           for el in 9 10; do
             for arch in x86_64 aarch64; do
-              dir="packages/nginx-ech-el$el-$arch"
-              (cd "$dir" && sha256sum -c SHA256SUMS)
-              cp "$dir"/*".el$el.ngx."*".$arch.rpm" release/
-              # Both architectures build the same sources. Publish one SRPM per EL.
-              if [[ $arch == x86_64 ]]; then cp "$dir"/*.src.rpm release/; fi
+              for package in nginx nginx-ech-tools; do
+                dir="packages/nginx-ech-el$el-$arch/$package"
+                (cd "$dir" && sha256sum -c SHA256SUMS)
+                cp "$dir"/*".el$el."*".$arch.rpm" release/
+                # Both architectures build the same sources. Publish one SRPM per package and EL.
+                if [[ $arch == x86_64 ]]; then cp "$dir"/*.src.rpm release/; fi
+              done
             done
           done
           (cd release && sha256sum -- *.rpm > SHA256SUMS)
@@ -139,7 +148,7 @@ jobs:
           # Resume an interrupted draft on retry.
           if ! gh release view "$TAG" --json isDraft > draft.json; then
             gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" \
-              --notes 'Unsigned nginx ECH RPMs for EL9 and EL10 on x86_64 and aarch64. SHA256SUMS covers every RPM.'
+              --notes 'Unsigned nginx and nginx-ech-tools (openssl-ech) RPMs for EL9 and EL10 on x86_64 and aarch64. SHA256SUMS covers every RPM.'
           elif ! jq -e '.isDraft' draft.json; then
             exit 0
           fi

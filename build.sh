@@ -15,7 +15,7 @@ Usage: bash build.sh [--install-deps] [--help]
 Environment overrides: NGINX_VERSION, OPENSSL_VERSION, UPSTREAM_RELEASE,
 BUILD_REVISION, OUTPUT_DIR, OPENSSL_SHA256 (optional independently verified hash),
 OPENSSL_SOURCE_FILE (local release archive), OPENSSL_SOURCE_URL (HTTPS override).
-Default: nginx 1.30.8, OpenSSL 4.1.0, EL9/EL10, release suffix .ech1.
+Default: nginx 1.30.8, OpenSSL 4.1.0, EL9/EL10, release suffix .ech2.
 Build only; never installs nginx, restarts services or changes TLS configuration.
 EOF
 }
