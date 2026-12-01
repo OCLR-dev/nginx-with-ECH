@@ -1,0 +1,6 @@
+/dist/
+*.rpm
+*.tar.gz
+*.pem
+*.key
+*.log
