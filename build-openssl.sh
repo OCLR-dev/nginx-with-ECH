@@ -40,7 +40,7 @@ DEST="$OUTPUT/nginx-ech-tools-$VERSION-ech$REVISION-$ARCH"
 TOP=$(mktemp -d "$OUTPUT/.openssl-rpmbuild.XXXXXXXX")
 mkdir -p "$TOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 echo "Build workspace: $TOP"
-fetch() { curl --proto '=https' --proto-redir '=https' --fail --show-error --location --retry 3 -o "$2.part" "$1" && mv "$2.part" "$2"; }
+fetch() { curl --proto '=https' --proto-redir '=https' --http1.1 --fail --show-error --location --connect-timeout 30 --retry 5 --retry-all-errors -o "$2.part" "$1" && mv "$2.part" "$2"; }
 ARCHIVE="openssl-$VERSION.tar.gz"
 URL="https://github.com/openssl/openssl/releases/download/openssl-$VERSION/$ARCHIVE"
 fetch "$URL" "$TOP/SOURCES/$ARCHIVE"

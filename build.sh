@@ -96,7 +96,7 @@ OUTPUT_DIR=$(cd "$OUTPUT_DIR" && pwd -P)
 TOPDIR=$(mktemp -d "$OUTPUT_DIR/.rpmbuild.XXXXXXXX")
 mkdir -p "$TOPDIR"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 log "Build workspace: $TOPDIR"
-fetch() { curl --proto '=https' --proto-redir '=https' --fail --show-error --location --retry 3 -o "$2.part" "$1" && mv "$2.part" "$2"; }
+fetch() { curl --proto '=https' --proto-redir '=https' --http1.1 --fail --show-error --location --connect-timeout 30 --retry 5 --retry-all-errors -o "$2.part" "$1" && mv "$2.part" "$2"; }
 
 SRPM_NAME="nginx-${NGINX_VERSION}-${UPSTREAM_RELEASE}.el9.ngx.src.rpm"
 SRPM="$TOPDIR/$SRPM_NAME"

@@ -16,6 +16,8 @@ bash build.sh --install-deps
 
 The script downloads the official signed SRPM, verifies the OpenSSL archive checksum, patches both upstream configure invocations and builds the binary RPMs and SRPM. It preserves upstream packaging, including the main and debug binaries, and records `bundled(openssl)` and the additional license. It checks the linked OpenSSL version, absence of direct dynamic libssl/libcrypto dependencies, and presence of the ECH configuration directive before exporting packages, the spec, build log and SHA256SUMS.
 
+Both build scripts use HTTP/1.1 for source downloads to avoid HTTP/2 stream protocol errors on some networks, with a 30-second connection timeout and up to five retries for transfer errors. HTTPS and source integrity checks remain enabled.
+
 ## Build customization
 
 ```sh
