@@ -4,3 +4,7 @@
 *.pem
 *.key
 *.log
+*.pem.ech
+*.ech.pem
+*.pem
+*.key

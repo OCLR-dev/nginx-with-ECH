@@ -53,9 +53,89 @@ openssl version
 
 To roll back, remove any ECH-only directives first, restore the previous config if necessary, and use `dnf downgrade /path/to/previous-nginx.rpm` (or `dnf reinstall` as appropriate for the package EVR), then validate and restart. Keep a copy of all affected module RPMs. A newer official nginx package may supersede the custom build. If using versionlock, remember to track and apply security updates yourself.
 
+## OpenSSL CLI RPM
+
+Build a separate CLI package on EL9:
+
+```sh
+bash build-openssl.sh --install-deps
+sudo dnf install ./dist/nginx-ech-tools-4.0.3-ech1-$(uname -m)/nginx-ech-tools-4.0.3-1.el9.ech.$(uname -m).rpm
+openssl-ech version
+openssl-ech ech -help
+openssl version
+```
+
+The package installs `/usr/bin/openssl-ech` and private configuration in
+`/etc/opt/nginx-ech-tools/`. It statically links OpenSSL libraries, requires
+system CA certificates, and does not replace system OpenSSL. Use
+`OPENSSL_VERSION`, `BUILD_REVISION`, `OUTPUT_DIR`, and `OPENSSL_SHA256`
+as with the server build. The package is unsigned; sign before distribution.
+Its RPM build includes a real ECH key-generation smoke test; the full upstream
+OpenSSL test suite is not run. Use the EL9 CA bundle explicitly when testing
+TLS, or supply `CA_FILE` to the helper. Rebuild both RPMs for OpenSSL security
+updates.
+
 ## ECH configuration
 
-This repository builds the server package; it does not enable ECH automatically. Configure an ECH public name, a valid certificate for that name, an ECH PEM key/configuration generated using a separately available OpenSSL 4.x CLI, and publish an HTTPS DNS record containing the public ECHConfigList. See the upstream [ssl_ech_file documentation](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ech_file) and [nginx ECH guide](https://blog.nginx.org/blog/encrypted-client-hello-comes-to-nginx). Never publish the private ECH key. Validate actual successful ECH handshakes before production deployment. This does not guarantee reachability on every client or network.
+This repository does not enable ECH automatically. Configure an ECH public name, a valid certificate for that name, an ECH PEM key/configuration generated using the packaged OpenSSL 4.x CLI, and publish an HTTPS DNS record containing the public ECHConfigList. See the upstream [ssl_ech_file documentation](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ech_file) and [nginx ECH guide](https://blog.nginx.org/blog/encrypted-client-hello-comes-to-nginx). Never publish the private ECH key. Validate actual successful ECH handshakes before production deployment. This does not guarantee reachability on every client or network.
+
+### Generate, deploy and verify
+
+Choose a public DNS name you control and provision a valid certificate for it.
+The example names and paths below are placeholders. The private key directory
+must be writable only by the trusted administrator.
+
+```sh
+sudo install -d -m 0700 /etc/nginx/ech
+ECH_CONFIG=$(sudo ./generate-ech.sh ech.example.net /etc/nginx/ech/current.pem.ech)
+```
+
+The script prints only the public ECHConfigList to stdout and refuses to
+overwrite any existing key. Copy and adapt [examples/00-ech.conf](examples/00-ech.conf)
+and [examples/ech-public.conf](examples/ech-public.conf), enable TLS 1.3,
+retain existing log settings, and run `sudo nginx -t` followed by
+`sudo systemctl reload nginx`. Ensure the public name certificate is valid.
+Test before publishing DNS:
+
+```sh
+./verify-ech.sh your-service.example.net 192.0.2.10:443 "$ECH_CONFIG"
+```
+
+Publish an HTTPS ServiceMode record for the real service (keep existing A/AAAA
+records and any required HTTPS parameters): `1 . ech="<public base64>"`.
+Never publish the private PEM. After DNS propagation:
+
+```sh
+./verify-ech.sh your-service.example.net
+```
+
+DNS discovery accepts a single direct HTTPS record with an ECH parameter.
+For multiple records, aliases, or complex service targeting, explicitly
+select the intended endpoint and public config. The probe verifies hostname
+and CA trust, requires an HTTP response, and prints a unique request path.
+Check the nginx ECH access log for the probe with `ECH=SUCCESS` and the expected
+outer and inner names. A TLS/HTTP response alone is not claimed as proof of ECH
+acceptance. The helper does not test browser or encrypted DNS behavior.
+Install `bind-utils` for DNS discovery if needed.
+
+### Rotate keys safely
+
+```sh
+NEW_CONFIG=$(sudo ./rotate-ech.sh ech.example.net \
+  /etc/nginx/ech/current.pem.ech /etc/nginx/ech/next.pem.ech)
+```
+
+The rotation helper stages a new private key, prints the new public config,
+and displays the two directives in the correct order (new first, old second).
+Manually replace the existing directives in the same nginx context, validate
+and reload, then verify both public configs before publishing the new DNS
+record. Keep the old key configured until the old DNS TTL/cache and rollback
+window expire. Only then remove the old directive, reload, and securely retire
+the old key. Do not overwrite a live key in place. The helper never edits DNS,
+nginx configuration, or services, and never deletes old keys.
+
+Use `OPENSSL_BIN=/path/to/openssl` with the helper scripts for an alternate
+trusted OpenSSL 4.x CLI. Do not run unreviewed scripts as root.
 
 ## Maintenance and security
 
@@ -68,9 +148,10 @@ This repository builds the server package; it does not enable ECH automatically.
 
 ```sh
 bash tests/test-patch.sh
+bash tests/test-ech-tools.sh
 ```
 
-Local tests cover Bash syntax, expected spec mutations, both configure invocations, version overrides and rejection of unexpected/already-patched specs. These are fixture tests, not an actual EL9 package build. A complete RPM build, installation, module compatibility and ECH handshake must still be tested on the target platform.
+Local tests cover Bash syntax, expected spec mutations, both configure invocations, version overrides and rejection of unexpected/already-patched specs. The ECH helper tests use a mock CLI and check key-file permissions, overwrite refusal and staged rotation. These are fixture tests, not an actual EL9 package build. A complete RPM build, installation, module compatibility and ECH handshake must still be tested on the target platform.
 
 ## Upstream sources
 

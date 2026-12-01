@@ -1,0 +1,49 @@
+Name: nginx-ech-tools
+Version: @VERSION@
+Release: @REVISION@%{?dist}.ech
+Summary: Standalone OpenSSL CLI with native ECH support
+License: Apache-2.0
+URL: https://www.openssl-library.org/
+Source0: https://github.com/openssl/openssl/releases/download/openssl-%{version}/openssl-%{version}.tar.gz
+BuildRequires: gcc
+BuildRequires: make
+BuildRequires: perl
+BuildRequires: perl-core
+BuildRequires: redhat-rpm-config
+Requires: ca-certificates
+Provides: bundled(openssl) = %{version}
+
+%description
+A privately linked OpenSSL 4.x command line tool for ECH key generation
+and TLS testing. Installs as openssl-ech, without replacing the system
+openssl binary, libraries or configuration. Not a general-purpose
+system OpenSSL replacement or a FIPS-validated build.
+
+%prep
+%autosetup -n openssl-%{version}
+
+%build
+%set_build_flags
+./Configure no-shared no-module no-tests --prefix=/opt/nginx-ech-tools --openssldir=/etc/opt/nginx-ech-tools
+%make_build
+
+%install
+install -Dpm 0755 apps/openssl %{buildroot}%{_bindir}/openssl-ech
+install -d -m 0755 %{buildroot}/etc/opt/nginx-ech-tools
+printf '# Private OpenSSL configuration for nginx-ech-tools.\n' > %{buildroot}/etc/opt/nginx-ech-tools/openssl.cnf
+chmod 0644 %{buildroot}/etc/opt/nginx-ech-tools/openssl.cnf
+
+%check
+export OPENSSL_CONF=%{buildroot}/etc/opt/nginx-ech-tools/openssl.cnf
+%{buildroot}%{_bindir}/openssl-ech version | grep -F 'OpenSSL %{version} '
+umask 077
+%{buildroot}%{_bindir}/openssl-ech ech -public_name test.example -out test.pem.ech
+grep -q '^-----BEGIN ECHCONFIG-----' test.pem.ech
+rm -f test.pem.ech
+
+%files
+%license LICENSE.txt
+%{_bindir}/openssl-ech
+%dir /etc/opt/nginx-ech-tools
+%config(noreplace) /etc/opt/nginx-ech-tools/openssl.cnf
+
